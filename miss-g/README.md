@@ -9,7 +9,7 @@ One-page booking site for a Detroit-area braids & curls stylist. An SE|Design St
 ```bash
 cd miss-g
 npm install
-cp .env.example .env      # then paste your Formspree endpoint
+cp .env.example .env      # then paste your Web3Forms access key
 npm run dev               # http://localhost:5173
 npm run build             # production build in dist/
 ```
@@ -42,19 +42,23 @@ All GSAP animations live next to the component they belong to and run through `m
 | Prices | Count up from 0 when the cards scroll into view. Screen readers get the final price. |
 | Gallery and about photos | Start slightly zoomed in and settle as they scroll into view. |
 
-## Booking form (Formspree)
+## Booking form (Web3Forms)
 
-The form POSTs `multipart/form-data` to the URL in `VITE_FORM_ENDPOINT`.
+The form sends requests to Web3Forms, which emails them to Miss G. Logic lives in `src/lib/submitBooking.js`.
 
-1. Create a form at formspree.io and copy its endpoint (`https://formspree.io/f/xxxxxxx`).
-2. Locally: put it in `.env` (see `.env.example`). On Vercel: Project → Settings → Environment Variables → `VITE_FORM_ENDPOINT`, then redeploy.
-3. Add Miss G's email as the form recipient in Formspree. Each request arrives with the subject "New booking request from {name}".
+1. Go to web3forms.com, enter the email that should receive bookings, and copy the access key it sends.
+2. Locally: put it in `.env` as `VITE_WEB3FORMS_ACCESS_KEY` (see `.env.example`).
+3. On Vercel: Settings → Environment Variables → add `VITE_WEB3FORMS_ACCESS_KEY` for Production and Preview, then **redeploy**. The key is baked in at build time, so it won't take effect until the next deploy.
 
-Fields sent: `name`, `phone`, `service`, `preferred_time_1`, `preferred_time_2`, `preferred_time_3` (optional), `notes` (optional), `photo` (optional file), plus `_subject` and a `_gotcha` honeypot for spam.
+The access key is designed to be public, so it's fine that it ends up in the site's code.
 
-**File uploads need a paid Formspree plan.** The free tier accepts the text fields but rejects file attachments. The Gold plan (or higher) enables uploads; check formspree.io/plans for the current limit per file. The photo is compressed in the browser to under 2MB before sending, so it stays within Formspree's per-file limit. If you'd rather stay on the free tier, leave the photo field as-is (it's optional) and ask clients to DM photos on Instagram, or remove the field in `BookingForm.jsx`.
+Each email arrives from "Miss G Curls & Braids" with the subject "New booking request from {name}". Fields: `name`, `phone`, `service`, `preferred_time_1`, `preferred_time_2`, `preferred_time_3` (optional), `notes` (optional), and the hair photo as `attachment` (optional).
 
-If the env variable is missing, the form shows a friendly "not connected yet" message instead of failing silently.
+**Photo uploads need Web3Forms Pro.** Single files up to 5MB; the photo is compressed in the browser to under 2MB first. On the free plan the site still works: if Web3Forms rejects a request because of the photo, the form resends it without the photo, shows the normal confirmation, and asks the client to DM the photo on Instagram.
+
+**Formspree instead?** Leave `VITE_WEB3FORMS_ACCESS_KEY` unset and set `VITE_FORM_ENDPOINT` to the Formspree endpoint. If both are set, Web3Forms is used.
+
+If neither is set, the form shows a friendly "not connected yet" message pointing to Instagram and the phone number.
 
 ## Fonts (Adobe Fonts)
 
@@ -83,4 +87,4 @@ Error text uses `#8B1A1A` on cream (5.6:1). Placeholder labels are always a deep
 
 ## Deploy on Vercel
 
-This folder lives inside a larger repo, so in the Vercel project set **Root Directory** to `miss-g`. Framework preset: Vite. Build command `npm run build`, output `dist`. Add `VITE_FORM_ENDPOINT` under Environment Variables.
+This folder lives inside a larger repo, so in the Vercel project set **Root Directory** to `miss-g`. Framework preset: Vite. Build command `npm run build`, output `dist`. Add `VITE_WEB3FORMS_ACCESS_KEY` under Environment Variables.

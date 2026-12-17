@@ -3,9 +3,9 @@ import { site } from '../data/site.js';
 import SectionHeading from './SectionHeading.jsx';
 import Reveal from './Reveal.jsx';
 import { compressImage } from '../lib/compressImage.js';
+import { provider, submitBooking } from '../lib/submitBooking.js';
 import { EdgeWave, Blob } from './Decor.jsx';
 
-const ENDPOINT = import.meta.env.VITE_FORM_ENDPOINT;
 const MAX_PHOTO_BYTES = 2 * 1024 * 1024;
 
 const initial = {
@@ -41,6 +41,7 @@ export default function BookingForm() {
   const [submitted, setSubmitted] = useState(false); // user tried to submit at least once
   const [status, setStatus] = useState('idle'); // idle | compressing | sending | success | error
   const [serverMessage, setServerMessage] = useState('');
+  const [photoDropped, setPhotoDropped] = useState(false);
   const formRef = useRef(null);
   const successRef = useRef(null);
 
@@ -99,60 +100,48 @@ export default function BookingForm() {
       return;
     }
 
-    if (!ENDPOINT) {
+    if (!provider) {
       setStatus('error');
       setServerMessage(
         `The booking form isn't connected yet. Please DM @${site.contact.instagramHandle} on Instagram or text ${site.contact.phoneDisplay}.`
       );
-      console.warn('VITE_FORM_ENDPOINT is not set. See .env.example.');
+      console.warn('No form service is set. Add VITE_WEB3FORMS_ACCESS_KEY (see .env.example).');
       return;
     }
 
-    const data = new FormData();
-    data.append('name', values.name.trim());
-    data.append('phone', values.phone.trim());
-    data.append('service', values.service);
-    data.append('preferred_time_1', values.time1.trim());
-    data.append('preferred_time_2', values.time2.trim());
-    if (values.time3.trim()) data.append('preferred_time_3', values.time3.trim());
-    if (values.notes.trim()) data.append('notes', values.notes.trim());
-    data.append('_subject', `New booking request from ${values.name.trim()}`);
     // Honeypot: real people never fill this in.
     const gotcha = formRef.current?.elements.namedItem('_gotcha');
     if (gotcha && gotcha.value) return;
 
+    const name = values.name.trim();
+    const fields = {
+      name,
+      phone: values.phone.trim(),
+      service: values.service,
+      preferred_time_1: values.time1.trim(),
+      preferred_time_2: values.time2.trim(),
+      preferred_time_3: values.time3.trim(),
+      notes: values.notes.trim(),
+    };
+    const meta = { subject: `New booking request from ${name}`, fromName: site.name };
+
     try {
+      let compressed = null;
       if (photo) {
         setStatus('compressing');
-        const compressed = await compressImage(photo, { maxBytes: MAX_PHOTO_BYTES });
-        data.append('photo', compressed, compressed.name);
+        compressed = await compressImage(photo, { maxBytes: MAX_PHOTO_BYTES });
       }
 
       setStatus('sending');
-      const res = await fetch(ENDPOINT, {
-        method: 'POST',
-        body: data,
-        headers: { Accept: 'application/json' },
-      });
+      const result = await submitBooking(fields, meta, compressed);
 
-      if (res.ok) {
+      if (result.ok) {
+        setPhotoDropped(result.photoDropped);
         setStatus('success');
         return;
       }
-
-      let message = "Something went wrong and your request didn't send.";
-      try {
-        const body = await res.json();
-        if (body?.errors?.length) {
-          message = body.errors.map((er) => er.message).join(' ');
-        } else if (body?.error) {
-          message = body.error;
-        }
-      } catch {
-        /* non-JSON response */
-      }
       setStatus('error');
-      setServerMessage(`${message} Please try again or DM @${site.contact.instagramHandle} on Instagram.`);
+      setServerMessage(`${result.message} Please try again or DM @${site.contact.instagramHandle} on Instagram.`);
     } catch (err) {
       setStatus('error');
       const isPhotoError = err?.message && /photo/i.test(err.message);
@@ -181,6 +170,11 @@ export default function BookingForm() {
           <div className="form-card form-card--success" role="status" tabIndex={-1} ref={successRef}>
             <p className="success__title">Request sent!</p>
             <p className="success__body">{site.booking.successMessage}</p>
+            {photoDropped && (
+              <p className="success__note">
+                Your photo couldn&rsquo;t be attached. Please DM it to @{site.contact.instagramHandle} on Instagram.
+              </p>
+            )}
           </div>
         </div>
       </section>
